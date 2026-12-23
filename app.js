@@ -140,6 +140,9 @@ function separati(d) {
   return x.l.length && x.r.length && G.scatola(x.l).min.x - G.scatola(x.r).max.x > .02;
 }
 async function cambiaLato(l) { const d = dett; d.lati = l; contorno(d); dipingi(); scheda(); try { await perMesh([...d.vicini, ...d.attacchi], 'lo'); } catch { return guasto(); } if (dett === d) { dipingi(); G.inquadra(G.scatola([...d.dentro]), null, 1.25); liscia(d); } }
+// Il cuore si vede con le coronarie e, di norma, con i grandi vasi che vi entrano e ne escono
+const GRANDI = ['ascending_aorta', 'aortic_arch', 'brachiocephalic_trunk', 'thoracic_aorta', 'pulmonary_trunk', 'bifurcation_of_pulmonary_trunk', 'left_pulmonary_artery', 'right_pulmonary_artery', 'left_superior_pulmonary_vein', 'left_inferior_pulmonary_vein', 'right_superior_pulmonary_vein', 'right_inferior_pulmonary_vein', 'superior_vena_cava', 'inferior_vena_cava_thoracic_part'];
+const vasiCuore = grandi => new Set([...['arteries_of_heart', 'cardiac_veins'].flatMap(k => meshDi(daId.get('cardiovascular.' + k))), ...(grandi ? GRANDI.map(k => S[daId.get('cardiovascular.' + k)][2]) : [])]);
 async function entra(i, punto = null, rotta = true) {
   if (!meshDi(i).length) return;
   const dentro = new Set(meshDi(i)), sis = sistema(i), osso = sis === 'skeletal';
@@ -152,7 +155,7 @@ async function entra(i, punto = null, rotta = true) {
   scheda(); pannello('scheda'); segnaIndice();
   const conta = dett; G.bordi.su = 64;
   if (cambio) {
-    if (S[i][0] === 'cardiovascular.heart') dett.corredo = new Set(['cardiovascular.arteries_of_heart', 'cardiovascular.cardiac_veins'].flatMap(k => meshDi(daId.get(k))));
+    if (S[i][0] === 'cardiovascular.heart') { dett.opz.vasi = true; dett.corredo = vasiCuore(true); scheda(); }
     contorno(dett);
   }
   dipingi(); disegnaSegni();
@@ -160,14 +163,15 @@ async function entra(i, punto = null, rotta = true) {
     await perMesh([...dentro], 'lo'); if (dett !== conta) return;
     if (cambio) {
       if (separati(dett)) { dett.coppia = true; dett.lati = 'r'; contorno(dett); scheda(); }
-      const dentro = dett.dentro;
+      if (dett.corredo) { await perMesh([...dett.corredo], 'lo'); if (dett !== conta) return; }
+      const dentro = new Set([...dett.dentro, ...(dett.corredo || [])]);
       let v = 'A'; const m = OS.ossa[i], b = G.scatola([...dentro]);
       if (m?.l.length) { const n = {}; m.l.forEach(x => n[x[2]] = (n[x[2]] || 0) + 1); v = Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; }
       if (dett.solidi) { await perMesh([...dett.vicini], 'lo'); if (dett !== conta) return; const c = b.getCenter(b.min.clone()), k = G.scatola([...dett.vicini]); if (sis === 'muscular' && !k.isEmpty() && c.z < k.getCenter(k.min.clone()).z - .002) v = 'P'; }
       dipingi(); const d = vistaDir(v, lato(i) === 'l'); d[1] += .12; if (v === 'A' || v === 'P') d[0] += (lato(i) === 'l' ? 1 : lato(i) === 'r' || dett.lati === 'r' ? -1 : 0) * .3; G.inquadra(b, d, osso ? 1.18 : 1.25);
     }
     disegnaSegni(); if (punto != null) mostraPunto(punto);
-    await Promise.all([perMesh([...dett.tutto], 'hi'), dett.attacchi.size && perMesh([...dett.attacchi], 'lo')]);
+    await Promise.all([perMesh([...dett.tutto], 'hi'), dett.attacchi.size && perMesh([...dett.attacchi], dett.corredo ? 'hi' : 'lo')]);
     if (dett === conta) { dipingi(); await liscia(conta); }
   } catch (e) { console.error(e); guasto(); }
 }
@@ -184,8 +188,9 @@ async function opzione(k, v) {
   if (k === 'vicine') { const o = (RE.art[i] || []).map(b => S[b][2]); d.vicini = new Set(v ? o : []); }
   if (k === 'attacchi') d.attacchi = new Set(v ? (attacchiSu.get(i) || []).map(a => S[a][2]) : []);
   if (k === 'trasp') d.trasp = v;
+  if (k === 'vasi') d.attacchi = d.corredo = vasiCuore(v);
   if (k === 'scheletro') d.vicini = new Set(v ? S.filter(s => s[3] === OSSA && s[2] >= 0 && !s[4]).map(s => s[2]) : []);
-  dipingi(); try { await perMesh([...d.vicini, ...d.attacchi], 'lo'); if (dett === d) { dipingi(); if (k === 'attacchi') liscia(d); } } catch { guasto(); }
+  dipingi(); try { await perMesh([...d.vicini, ...d.attacchi], 'lo'); if (dett === d) { dipingi(); if (k === 'attacchi' || k === 'vasi') liscia(d); } } catch { guasto(); }
 }
 
 // ---- parti numerate dell'osso
@@ -243,7 +248,7 @@ function scheda() {
   if (qui) {
     const op = [], int = (k, t) => op.push(el('label', {class: 'opzione'}, el('input', {type: 'checkbox', role: 'switch', checked: !!dett.opz[k], onchange: e => opzione(k, e.target.checked)}), t));
     if (sis === 'skeletal') { if (attacchiSu.has(i)) int('attacchi', 'Mostra dove si attaccano i muscoli'); if (RE.art[i]) int('vicine', 'Mostra le ossa vicine'); }
-    else if (dett.solidi) int('trasp', sis === 'muscular' ? 'Rendi trasparente il muscolo' : 'Rendi trasparenti i legamenti'); else if (sis !== 'regions') int('scheletro', 'Mostra lo scheletro intorno');
+    else if (dett.solidi) int('trasp', sis === 'muscular' ? 'Rendi trasparente il muscolo' : 'Rendi trasparenti i legamenti'); else if (sis !== 'regions') { if (dett.corredo) int('vasi', 'Mostra i grandi vasi (aorta, polmonari, vene cave)'); int('scheletro', 'Mostra lo scheletro intorno'); }
     if (dett.coppia) sch.push(el('div', {class: 'lati', role: 'group', 'aria-label': 'Lato'}, [['r', 'Destra'], ['l', 'Sinistra'], ['e', 'Entrambe']].map(([k, t]) => el('button', {'aria-pressed': String(dett.lati === k), onclick: () => cambiaLato(k)}, t))));
     if (op.length) sch.push(el('div', {class: 'sezione'}, op));
   }
@@ -333,7 +338,7 @@ tela.addEventListener('pointerleave', () => passa(-1));
 tela.addEventListener('keydown', e => { const k = {ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, -.12], ArrowDown: [0, .12]}[e.key]; if (k) { e.preventDefault(); G.ruota(...k); } else if (e.key === '+' || e.key === '=') G.zoom(.8); else if (e.key === '-') G.zoom(1.25); });
 addEventListener('keydown', e => { if (e.key !== 'Escape' || $('#fonti').open) return; if (dett && dett.punto != null) mostraPunto(dett.punto); else if (dett) esci(); else if (sel >= 0) seleziona(-1); });
 
-const inquadrato = () => dett ? G.scatola([...dett.dentro]) : selMesh.size && sel >= 0 ? G.scatola([...selMesh]).expandByScalar(.03) : corpoIntero();
+const inquadrato = () => dett ? G.scatola([...dett.dentro, ...(dett.corredo || [])]) : selMesh.size && sel >= 0 ? G.scatola([...selMesh]).expandByScalar(.03) : corpoIntero();
 document.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => G.inquadra(dett ? inquadrato() : corpoIntero(), b.dataset.vista, dett ? 1.18 : 1.06));
 $('#centra').onclick = () => G.inquadra(inquadrato(), null, 1.15);
 $('#meno').onclick = () => G.zoom(1.35); $('#piu').onclick = () => G.zoom(.74);
