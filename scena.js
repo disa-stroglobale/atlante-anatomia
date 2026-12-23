@@ -23,7 +23,7 @@ const quieto = matchMedia('(prefers-reduced-motion: reduce)');
 export async function creaScena({tela, colori, alMovimento}) {
   const renderer = new T.WebGLRenderer({canvas: tela, antialias: true, alpha: true, powerPreference: 'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.toneMapping = T.NoToneMapping;
+  renderer.toneMapping = T.NoToneMapping; renderer.localClippingEnabled = true;
   const scena = new T.Scene(), camera = new T.PerspectiveCamera(28, 1, .05, 30);
   camera.position.set(0, .95, 4.2);
   const controlli = new OrbitControls(camera, tela);
@@ -55,7 +55,13 @@ export async function creaScena({tela, colori, alMovimento}) {
     };
     return m;
   };
+  // Sezione: un piano taglia l'organo; le facce interne, viste dal taglio, diventano la superficie piena della parete
+  const piano = new T.Plane(new T.Vector3(0, 0, -1), 0);
+  const PIENO = 'mix(vColor.rgb,vec3(1.,.72,.62),.35)*.92', CAVO = 'vColor.rgb*.42'; // i vasi nel modello non hanno spessore: dentro sono vuoti
+  const sezionato = (m, dentro) => { m.clippingPlanes = [piano]; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if(!gl_FrontFacing)outgoingLight=' + dentro + ';\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => dentro; return m; };
   const M = {
+    sezione: sezionato(base({}), PIENO), sezioneVasi: sezionato(base({}), CAVO),
+    velo: base({transparent: true, opacity: .15, depthWrite: false, side: T.FrontSide}),
     scelto: base({color: '#6fd3c4', emissive: '#0b8f80', emissiveIntensity: .3}),
     sopra: base({emissive: '#0b8f80', emissiveIntensity: .2}),
     fuoco: dipinto(base({})),
@@ -195,14 +201,29 @@ export async function creaScena({tela, colori, alMovimento}) {
     const cand = []; for (const m of pezzi.values()) if (m.visible && filtro(m)) cand.push(m);
     // il puntatore cerca sulla geometria originale, molto più leggera
     const fini = cand.filter(m => m.userData.base).map(m => [m, m.geometry]); for (const [m] of fini) m.geometry = m.userData.base;
-    const h = raggio.intersectObjects(cand, false)[0]; for (const [m, g] of fini) m.geometry = g; return h ? {id: h.object.userData.id, punto: h.point} : null;
+    const h = raggio.intersectObjects(cand, false).find(h => !h.object.material.clippingPlanes || piano.distanceToPoint(h.point) >= 0); for (const [m, g] of fini) m.geometry = g; return h ? {id: h.object.userData.id, punto: h.point} : null;
   }
   const v = new T.Vector3();
+  // Punto in cui appoggiare il numero di una parte: sulla superficie rivolta verso dir, vicino al centro
+  function ancora(ids, dir, tagliato, filo) { // filo: solo i punti a ridosso del taglio
+    const pt = [], w = new T.Vector3();
+    for (const i of ids) { const m = pezzi.get(i); if (!m) continue; const g = m.userData.base || m.geometry, ix = g.index.array, p = g.attributes.position, passo = Math.max(1, Math.floor(ix.length / 1500));
+      for (let k = 0; k < ix.length; k += passo) { w.fromBufferAttribute(p, ix[k]).applyMatrix4(m.matrixWorld); const s = tagliato ? piano.distanceToPoint(w) : 0; if (s >= 0 && (!filo || s < filo)) pt.push(w.x, w.y, w.z); } }
+    if (!pt.length) return null;
+    const c = [0, 0, 0]; pt.forEach((x, k) => c[k % 3] += x * 3 / pt.length); const l = Math.hypot(...dir); let b = -1e9, r = null;
+    for (let k = 0; k < pt.length; k += 3) { const q = [pt[k] - c[0], pt[k + 1] - c[1], pt[k + 2] - c[2]], a = (q[0] * dir[0] + q[1] * dir[1] + q[2] * dir[2]) / l, s = a - 1.8 * Math.sqrt(Math.max(0, q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - a * a)); if (s > b) { b = s; r = [pt[k], pt[k + 1], pt[k + 2]]; } }
+    return r;
+  }
+  function taglia(ids, n, frazione) { // frazione 0–1 dello spessore lungo n; toglie la parte dal lato di n
+    const N = new T.Vector3(...n).normalize(), b = scatola(ids), w = new T.Vector3(); let a = 1e9, z = -1e9;
+    for (let k = 0; k < 8; k++) { w.set(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z); const d = w.dot(N); a = Math.min(a, d); z = Math.max(z, d); }
+    piano.normal.copy(N).negate(); piano.constant = a + (z - a) * frazione; sporco = true;
+  }
   const proietta = p => { v.set(...p).project(camera); return [(v.x + 1) / 2 * larg, (1 - v.y) / 2 * alt, v.z < 1]; };
   const verso = d => { v.copy(camera.position).sub(controlli.target).normalize(); return v.x * d[0] + v.y * d[1] + v.z * d[2]; };
 
   return {
-    pezzi, M, matLivello, carica, leviga, sgrossa, inquadra, scatola, zoom, ruota, sotto, proietta, verso,
+    pezzi, M, matLivello, carica, leviga, sgrossa, inquadra, scatola, zoom, ruota, sotto, proietta, verso, ancora, taglia,
     ridisegna: () => sporco = true,
     guarda(p, dir, dist) { const t = new T.Vector3(...p), c = controlli.target; const mira = dist ? t : c.clone(); vola(mira, mira.clone().addScaledVector(new T.Vector3(...dir).normalize(), dist || camera.position.distanceTo(c))); },
     segna(p, r) { evid.p.value.set(...p); evid.r.value = r; evid.da.value = evid.a.value = 0; sporco = true; },

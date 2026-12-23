@@ -101,6 +101,12 @@ progress{width:min(260px,60%);height:8px;accent-color:var(--verde)}
 .azioni .primario,.primario{background:var(--verde);border-color:var(--verde);color:var(--su-verde);font-weight:700}
 .azioni .primario:hover{background:var(--verde);filter:brightness(1.1)}
 .lati{display:flex;margin-top:16px}
+.organi{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 14px;margin-bottom:8px;border-bottom:1px solid var(--linea)}
+.organi h2{flex:1 0 100%;margin:0;font:700 16px/1.4 "Alegreya Sans",sans-serif}
+.organi button{min-height:40px;padding:0 13px;border:1px solid var(--linea);border-radius:20px;background:var(--sopra)}
+.organi button:hover{background:var(--velo)}
+.taglio{display:grid;gap:4px;margin-top:14px;color:var(--tenue)}
+.taglio input{width:100%;min-height:32px;accent-color:var(--verde)}
 .lati button{flex:1;min-height:44px;border:1px solid var(--linea);background:var(--sopra);margin-left:-1px}
 .lati button:first-child{border-radius:8px 0 0 8px}
 .lati button:last-child{border-radius:0 8px 8px 0}
