@@ -43,6 +43,13 @@ let G;
 try { G = await creaScena({tela: $('#tela'), colori: D.materiali, alMovimento: posaSegni}); }
 catch (e) { console.error(e); errore('Questo browser non riesce a mostrare la grafica 3D. Prova ad aggiornarlo o ad attivare l’accelerazione grafica.'); throw e; }
 
+// Alta risoluzione anche nel corpo intero: di partenza sui computer, a scelta sui telefoni
+const tocco = matchMedia('(pointer: coarse)').matches;
+let alta = !tocco && !navigator.connection?.saveData;
+try { const a = localStorage.getItem('atlante-alta'); if (a) alta = a === 'si'; } catch { /* nessuna preferenza */ }
+// Dove qualcosa è appoggiato sulla superficie (inserzioni, vasi del cuore) il supporto resta com’è, altrimenti lo coprirebbe
+function liscia(d) { if (dett === d) return G.leviga(d.corredo ? [...d.corredo] : d.solidi ? [...d.dentro] : d.attacchi.size ? [] : [...d.dentro], tocco ? 200000 : 600000); }
+
 const st = D.chunk.map(() => ({})); const coda = {tot: 0, fatto: 0, attivi: 0};
 const chunkDi = m => D.chunk.findIndex(c => m >= c.a && m < c.a + c.n);
 function progresso(testo) {
@@ -66,6 +73,10 @@ const perMesh = (ids, q) => Promise.all([...new Set(ids.map(chunkDi))].map(n => 
 const guasto = () => { $('#stato').replaceChildren('Una parte del modello non si è scaricata.', el('button', {onclick: () => { $('#stato').textContent = ''; livelliAttivi(); if (dett) entra(dett.i); }}, 'Riprova')); };
 async function livelliAttivi() {
   try { for (let l = 0; l < LIV.length; l++) if (attivo[l]) { await Promise.all(D.chunk.map((c, n) => c.l.includes(l) ? chunk(n, 'lo') : 0)); dipingi(); } }
+  catch { return guasto(); }
+  // poi, se richiesto, la versione piena degli stessi livelli
+  if (!alta || dett) return;
+  try { for (let l = 0; l < LIV.length; l++) if (attivo[l]) { await Promise.all(D.chunk.map((c, n) => c.l.includes(l) ? chunk(n, 'hi') : 0)); if (!alta || dett) return; dipingi(); } }
   catch { guasto(); }
 }
 
@@ -128,7 +139,7 @@ function separati(d) {
   const x = {l: [], r: []}; for (const m of d.tutto) { const l = lato(daMesh.get(m)); if (!l) return false; x[l].push(m); }
   return x.l.length && x.r.length && G.scatola(x.l).min.x - G.scatola(x.r).max.x > .02;
 }
-async function cambiaLato(l) { const d = dett; d.lati = l; contorno(d); dipingi(); scheda(); try { await perMesh([...d.vicini, ...d.attacchi], 'lo'); } catch { return guasto(); } if (dett === d) { dipingi(); G.inquadra(G.scatola([...d.dentro]), null, 1.25); } }
+async function cambiaLato(l) { const d = dett; d.lati = l; contorno(d); dipingi(); scheda(); try { await perMesh([...d.vicini, ...d.attacchi], 'lo'); } catch { return guasto(); } if (dett === d) { dipingi(); G.inquadra(G.scatola([...d.dentro]), null, 1.25); liscia(d); } }
 async function entra(i, punto = null, rotta = true) {
   if (!meshDi(i).length) return;
   const dentro = new Set(meshDi(i)), sis = sistema(i), osso = sis === 'skeletal';
@@ -157,11 +168,11 @@ async function entra(i, punto = null, rotta = true) {
     }
     disegnaSegni(); if (punto != null) mostraPunto(punto);
     await Promise.all([perMesh([...dett.tutto], 'hi'), dett.attacchi.size && perMesh([...dett.attacchi], 'lo')]);
-    if (dett === conta) dipingi();
+    if (dett === conta) { dipingi(); await liscia(conta); }
   } catch (e) { console.error(e); guasto(); }
 }
 function esci(rotta = true) {
-  if (!dett) return; const i = dett.i; dett = null; fisso = null; $('#nome').hidden = true; G.bordi.su = 12; G.pulisci(); $('#segni').replaceChildren(); $('#indietro').hidden = true; nascosti.clear(); stato();
+  if (!dett) return; const i = dett.i; dett = null; fisso = null; $('#nome').hidden = true; G.bordi.su = 12; G.pulisci(); G.sgrossa(); $('#segni').replaceChildren(); $('#indietro').hidden = true; nascosti.clear(); stato();
   if (rotta) history.pushState(null, '', location.pathname + location.search);
   seleziona(i, {muovi: false}); livelliAttivi(); G.inquadra(corpoIntero(), 'A', 1.06);
 }
@@ -174,7 +185,7 @@ async function opzione(k, v) {
   if (k === 'attacchi') d.attacchi = new Set(v ? (attacchiSu.get(i) || []).map(a => S[a][2]) : []);
   if (k === 'trasp') d.trasp = v;
   if (k === 'scheletro') d.vicini = new Set(v ? S.filter(s => s[3] === OSSA && s[2] >= 0 && !s[4]).map(s => s[2]) : []);
-  dipingi(); try { await perMesh([...d.vicini, ...d.attacchi], 'lo'); if (dett === d) dipingi(); } catch { guasto(); }
+  dipingi(); try { await perMesh([...d.vicini, ...d.attacchi], 'lo'); if (dett === d) { dipingi(); if (k === 'attacchi') liscia(d); } } catch { guasto(); }
 }
 
 // ---- parti numerate dell'osso
@@ -267,7 +278,8 @@ function disegnaLivelli() {
     ...LIV.map((k, l) => el('div', {class: 'livello'},
       el('label', {}, el('input', {type: 'checkbox', role: 'switch', checked: attivo[l], onchange: e => { attivo[l] = e.target.checked; if (dett) esci(); disegnaLivelli(); dipingi(); if (attivo[l]) livelliAttivi(); document.querySelectorAll('#livelli .livello input[type=checkbox]')[l]?.focus(); }}), el('span', {class: 'tinta', style: `background:${INFO[k][1]}`}), INFO[k][0], el('span', {class: 'peso'}, attivo[l] ? '' : mb(l))),
       attivo[l] && el('label', {class: 'opaco'}, 'Opacità', el('input', {type: 'range', min: 10, max: 100, value: opaco[l] * 100, 'aria-label': 'Opacità: ' + INFO[k][0], oninput: e => { opaco[l] = e.target.value / 100; opacita(l); dipingi(); }})))),
-    el('div', {class: 'gruppo'}, el('label', {class: 'opzione'}, el('input', {type: 'checkbox', role: 'switch', checked: mezzo, onchange: e => { mezzo = e.target.checked; dipingi(); }}), 'Muscoli solo a sinistra, per vedere le ossa dall’altro lato')));
+    el('div', {class: 'gruppo'}, el('label', {class: 'opzione'}, el('input', {type: 'checkbox', role: 'switch', checked: mezzo, onchange: e => { mezzo = e.target.checked; dipingi(); }}), 'Muscoli solo a sinistra, per vedere le ossa dall’altro lato'),
+      el('label', {class: 'opzione'}, el('input', {type: 'checkbox', role: 'switch', checked: alta, onchange: e => { alta = e.target.checked; try { localStorage.setItem('atlante-alta', alta ? 'si' : 'no'); } catch { /* preferenza non salvata */ } if (alta) livelliAttivi(); }}), 'Alta risoluzione anche nel corpo intero (scarica più dati)')));
 }
 
 function ramo(l) { return el('ul', {class: 'ramo'}, l.map(i => { const f = figli[i].filter(k => meshDi(k).length); let sotto;

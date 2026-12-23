@@ -1,6 +1,7 @@
 // Scena 3D: caricamento dei modelli, materiali, camera, selezione col puntatore.
 import * as T from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js';
+import {affina} from './affina.js';
 
 let decodifica;
 async function decoder() {
@@ -110,11 +111,33 @@ export async function creaScena({tela, colori, alMovimento}) {
       for (let i = 0; i < ix.length; i++) box.expandByPoint(v.fromBufferAttribute(att.position, ix[i]));
       g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new T.Sphere());
       let m = pezzi.get(k);
-      if (m) { m.geometry.dispose(); m.geometry = g; }
+      if (m) { grezzo(m); m.geometry.dispose(); m.geometry = g; }
       else { m = new T.Mesh(g); m.matrixAutoUpdate = false; m.visible = false; m.userData.id = k; pezzi.set(k, m); radice.add(m); crea(m, k); }
       m.position.copy(tr); m.scale.copy(s); m.updateMatrix(); m.updateMatrixWorld(true);
     }
     sporco = true;
+  }
+
+  // ---- superfici lisce nel dettaglio: m.userData.base conserva la geometria originale
+  const grezzo = m => { const b = m.userData.base; if (b) { m.geometry.dispose(); m.geometry = b; m.userData.base = null; } };
+  let turno = 0;
+  function sgrossa() { turno++; for (const m of pezzi.values()) grezzo(m); sporco = true; }
+  async function leviga(ids, tetto) { // tetto = triangoli al massimo, per non rallentare i dispositivi
+    const mio = ++turno, lista = ids.map(i => pezzi.get(i)).filter(Boolean), tieni = new Set(lista);
+    for (const m of pezzi.values()) if (!tieni.has(m)) grezzo(m);
+    const tot = lista.reduce((a, m) => a + (m.userData.base || m.geometry).index.count / 3, 0), n = Math.min(4, Math.floor(Math.sqrt(tetto / tot)));
+    let t0 = performance.now();
+    for (const m of lista) {
+      if (m.userData.base && m.userData.n === n) continue;
+      grezzo(m); if (n < 2) continue;
+      const g = m.geometry, {position: p, normal: o, color: c} = g.attributes, leggi = a => i => [a.getX(i), a.getY(i), a.getZ(i)], cc = c.data.array;
+      const f = affina({pos: leggi(p), nor: leggi(o), col: i => [cc[i * 4], cc[i * 4 + 1], cc[i * 4 + 2]], ix: g.index.array, n});
+      const l = new T.BufferGeometry();
+      l.setAttribute('position', new T.BufferAttribute(f.pos, 3)); l.setAttribute('normal', new T.BufferAttribute(f.nor, 3)); l.setAttribute('color', new T.BufferAttribute(f.col, 4, true)); l.setIndex(new T.BufferAttribute(f.ix, 1));
+      l.boundingBox = g.boundingBox; l.boundingSphere = g.boundingSphere;
+      m.userData.base = g; m.userData.n = n; m.geometry = l; sporco = true;
+      if (performance.now() - t0 > 14) { await new Promise(r => setTimeout(r)); if (mio !== turno) return; t0 = performance.now(); }
+    }
   }
 
   // ---- camera
@@ -170,14 +193,16 @@ export async function creaScena({tela, colori, alMovimento}) {
   function sotto(x, y, filtro) {
     const r = tela.getBoundingClientRect(); pt.set((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2); raggio.setFromCamera(pt, camera);
     const cand = []; for (const m of pezzi.values()) if (m.visible && filtro(m)) cand.push(m);
-    const h = raggio.intersectObjects(cand, false)[0]; return h ? {id: h.object.userData.id, punto: h.point} : null;
+    // il puntatore cerca sulla geometria originale, molto più leggera
+    const fini = cand.filter(m => m.userData.base).map(m => [m, m.geometry]); for (const [m] of fini) m.geometry = m.userData.base;
+    const h = raggio.intersectObjects(cand, false)[0]; for (const [m, g] of fini) m.geometry = g; return h ? {id: h.object.userData.id, punto: h.point} : null;
   }
   const v = new T.Vector3();
   const proietta = p => { v.set(...p).project(camera); return [(v.x + 1) / 2 * larg, (1 - v.y) / 2 * alt, v.z < 1]; };
   const verso = d => { v.copy(camera.position).sub(controlli.target).normalize(); return v.x * d[0] + v.y * d[1] + v.z * d[2]; };
 
   return {
-    pezzi, M, matLivello, carica, inquadra, scatola, zoom, ruota, sotto, proietta, verso,
+    pezzi, M, matLivello, carica, leviga, sgrossa, inquadra, scatola, zoom, ruota, sotto, proietta, verso,
     ridisegna: () => sporco = true,
     guarda(p, dir, dist) { const t = new T.Vector3(...p), c = controlli.target; const mira = dist ? t : c.clone(); vola(mira, mira.clone().addScaledVector(new T.Vector3(...dir).normalize(), dist || camera.position.distanceTo(c))); },
     segna(p, r) { evid.p.value.set(...p); evid.r.value = r; evid.da.value = evid.a.value = 0; sporco = true; },

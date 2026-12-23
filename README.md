@@ -18,6 +18,6 @@ I modelli e i dati adattati (`models/`, `data/`) hanno licenza [CC BY-SA 4.0](ht
 - Reni e ureteri: Human Reference Atlas (CC BY 4.0)
 - Orecchio interno: OpenEar (CC BY 4.0)
 
-Modifiche: nomi tradotti in italiano, file alleggeriti, parti delle ossa posizionate e descritte, muscoli e legamenti collegati alle ossa vicine.
+Modifiche: nomi tradotti in italiano, file alleggeriti, superfici arrotondate nella vista di dettaglio, parti delle ossa posizionate e descritte, muscoli e legamenti collegati alle ossa vicine.
 
 three.js e meshoptimizer: licenza MIT. Alegreya e Alegreya Sans: SIL Open Font License. I testi delle licenze sono in `vendor/` e `font/`.
