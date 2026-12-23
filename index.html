@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Atlante di anatomia</title>
+<meta name="claude:search" content="Atlante di anatomia umana in 3D, in italiano. Modello completo con ossa, muscoli, articolazioni, legamenti, vasi, nervi e organi. Ogni osso si apre nel dettaglio con le sue parti numerate, per esempio testa, collo, trocanteri e condili del femore. Ogni muscolo ha origine, inserzione, azione e innervazione.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try{const t=localStorage.getItem("atlante-tono");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch{}</script>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="app" data-pannello="livelli">
+  <aside id="sinistra" aria-label="Esplora">
+    <header>
+      <h1>Atlante di anatomia</h1>
+      <p>Tocca una struttura per conoscerla, poi entra nel dettaglio.</p>
+    </header>
+    <div class="cerca">
+      <label for="cerca" class="sr">Cerca una struttura o una sua parte</label>
+      <input id="cerca" type="search" placeholder="Femore, trocantere…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="risultati">
+      <ul id="risultati" role="listbox" hidden></ul>
+    </div>
+    <div class="linguette" role="tablist">
+      <button role="tab" id="tab-livelli" data-tab="livelli" aria-controls="livelli" aria-selected="true">Livelli</button>
+      <button role="tab" id="tab-indice" data-tab="indice" aria-controls="indice" aria-selected="false">Indice</button>
+    </div>
+    <div id="livelli" role="tabpanel" aria-labelledby="tab-livelli"></div>
+    <div id="indice" role="tabpanel" aria-labelledby="tab-indice" hidden></div>
+    <footer><button id="apri-fonti" class="testo">Fonti e licenze</button></footer>
+  </aside>
+
+  <main id="scena" aria-label="Modello tridimensionale">
+    <canvas id="tela" tabindex="0" aria-label="Corpo umano in 3D. Trascina per ruotare; con la tastiera usa le frecce, più e meno."></canvas>
+    <div id="segni" aria-hidden="false"></div>
+    <div id="nome" hidden></div>
+    <div id="alto">
+      <button id="indietro" hidden>‹ Torna al corpo</button>
+      <div id="stato" role="status"></div>
+      <button id="tono" type="button">Tono scuro</button>
+    </div>
+    <div id="caricamento"><p>Preparo il modello…</p><progress max="1" value="0"></progress></div>
+    <div id="barra" role="toolbar" aria-label="Vista">
+      <div class="viste">
+        <button data-vista="A">Davanti</button><button data-vista="P">Dietro</button><button data-vista="R">Destra</button><button data-vista="L">Sinistra</button><button data-vista="S">Alto</button><button data-vista="I">Basso</button>
+      </div>
+      <div class="zoom"><button id="meno" aria-label="Allontana">−</button><button id="piu" aria-label="Avvicina">+</button><button id="centra">Centra</button></div>
+    </div>
+  </main>
+
+  <aside id="destra" aria-label="Scheda" hidden></aside>
+
+  <nav id="mobile" aria-label="Pannelli">
+    <button data-pan="livelli">Livelli</button><button data-pan="indice">Indice</button><button data-pan="scheda" disabled>Scheda</button><button data-pan="modello">Modello</button>
+  </nav>
+</div>
+
+<dialog id="fonti" aria-labelledby="t-fonti">
+  <h2 id="t-fonti">Fonti e licenze</h2>
+  <p>Questo atlante serve per studiare. Non è uno strumento clinico e i dati non sono stati rivisti da un comitato medico: per la diagnosi e la cura rivolgiti a un medico.</p>
+  <p>Il modello rappresenta un adulto di sesso maschile. Forma e posizione delle strutture variano da persona a persona. Digiuno e ileo sono un unico pezzo e alcune parti piccole mancano.</p>
+  <h3>Modello 3D</h3>
+  <ul>
+    <li>Z-Anatomy, the libre 3D atlas of anatomy, di Gauthier Kervyn e Marcin Zielinski. <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.it" target="_blank" rel="noopener">CC BY-SA 4.0</a></li>
+    <li>BodyParts3D, © The Database Center for Life Science. <a href="https://creativecommons.org/licenses/by/4.0/deed.it" target="_blank" rel="noopener">CC BY 4.0</a></li>
+    <li>Adattamento per il web: Svitylo 3D Anatomy Atlas, versione 1.2.0. CC BY-SA 4.0</li>
+    <li>Encefalo: Brain for Blender, di Anderson M. Winkler. <a href="https://creativecommons.org/licenses/by-sa/3.0/deed.it" target="_blank" rel="noopener">CC BY-SA 3.0</a></li>
+    <li>Nervi cranici: University of Dundee, CAHID. CC BY 4.0</li>
+    <li>Reni e ureteri: Human Reference Atlas. CC BY 4.0</li>
+    <li>Orecchio interno: OpenEar. CC BY 4.0</li>
+  </ul>
+  <p>Modifiche fatte qui: nomi tradotti in italiano, file alleggeriti, parti delle ossa posizionate e descritte, muscoli e legamenti collegati alle ossa vicine. I dati adattati restano con licenza CC BY-SA 4.0.</p>
+  <h3>Software e caratteri</h3>
+  <p>three.js e meshoptimizer (licenza MIT); Alegreya e Alegreya Sans di Juan Pablo del Peral, Huerta Tipográfica (SIL Open Font License).</p>
+  <form method="dialog"><button class="primario">Chiudi</button></form>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
